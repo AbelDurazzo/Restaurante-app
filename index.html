@@ -134,10 +134,7 @@ nav b{position:absolute;top:2px;left:calc(50% + 6px);background:var(--red);color
 #prv iframe{flex:1;border:0;background:#fff;width:100%}
 #prv .prh{margin:0;padding:8px 12px}
 
-</style></head><body><title>Control de Comisariato</title>
-<meta name="claude:viewport-fit-sides" content="cover">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
-
+</style></head><body>
 <div id="app"><header id="hd"></header><main id="mn"></main></div>
 <nav id="nv" hidden></nav>
 <div id="toast" hidden role="status"></div>
@@ -164,6 +161,7 @@ async function sbLogin(){
  if(perr||!prof){SBU.busy=false;SBU.err='Sin rol: '+(perr?perr.message:'no encontrado');render();return}
  SB_SESSION=data.session;SBU.busy=false;SBU.email='';SBU.pass='';
  await sbSyncProds();
+ await sbSyncCat();
  login(prof.rol);
 }
 async function sbLogout(){if(sb&&SB_SESSION){try{await sb.auth.signOut()}catch(e){}}SB_SESSION=null;logout()}
@@ -181,6 +179,22 @@ function sbApplyProdChange(payload){
  save();if(S.role)render()}
 async function sbUpsertProd(p){if(!sb||!SB_SESSION)return;try{await sb.from('prods').upsert(prodToRow(p))}catch(e){}}
 async function sbUpdateProdCap(id,cap){if(!sb||!SB_SESSION)return;try{await sb.from('prods').update({cap}).eq('id',id)}catch(e){}}
+var SB_CATCH=null,SB_CAT_LAST='';
+async function sbSyncCat(){
+ if(!sb)return;
+ try{const {data,error}=await sb.from('catalogo').select('*').eq('id','main').maybeSingle();
+  if(!error&&data){const c={ins:data.ins||[],prov:data.prov||[],rec:data.rec||[]};SB_CAT_LAST=JSON.stringify(c);S.catalogo=c;applyCat(c);save()}}catch(e){}
+ if(!SB_CATCH){SB_CATCH=sb.channel('catalogo-changes').on('postgres_changes',{event:'*',schema:'public',table:'catalogo'},sbApplyCatChange).subscribe()}
+}
+function sbApplyCatChange(payload){
+ if(!payload.new)return;
+ const c={ins:payload.new.ins||[],prov:payload.new.prov||[],rec:payload.new.rec||[]},js=JSON.stringify(c);
+ if(js===SB_CAT_LAST)return;
+ SB_CAT_LAST=js;S.catalogo=c;applyCat(c);save();if(S.role)render()}
+async function sbUpsertCat(cat){
+ if(!sb||!SB_SESSION)return;
+ const js=JSON.stringify(cat);if(js===SB_CAT_LAST)return;SB_CAT_LAST=js;
+ try{await sb.from('catalogo').upsert({id:'main',ins:cat.ins,prov:cat.prov,rec:cat.rec,updated_at:new Date().toISOString()})}catch(e){}}
 
 'use strict';
 /* ---------- Catálogo de ejemplo (en la app real viene de Soft Restaurant) ---------- */
@@ -214,7 +228,7 @@ const UOPT={kg:['kg','lb','pza','paquete','caja'],L:['L','pza','paquete','caja']
 const convF=(uc,u)=>{const x=UN[uc];return x&&x.f&&(x.b===u)?x.f:null};
 const DEF=JSON.parse(JSON.stringify({ins:INS,prov:PROV,rec:REC}));
 function applyCat(c){c.ins.forEach(i=>{if(i.pres){S.presOld=S.presOld||{};S.presOld[i.id]=i.pres;delete i.pres}});INS.splice(0,INS.length,...c.ins);PROV.splice(0,PROV.length,...c.prov);REC.splice(0,REC.length,...c.rec);OUTS=REC.flatMap(r=>r.out.map(o=>Object.assign({rec:r.id},o)))}
-function syncCat(){S.catalogo=JSON.parse(JSON.stringify({ins:INS,prov:PROV,rec:REC}));applyCat(S.catalogo);save()}
+function syncCat(){S.catalogo=JSON.parse(JSON.stringify({ins:INS,prov:PROV,rec:REC}));applyCat(S.catalogo);save();sbUpsertCat(S.catalogo)}
 
 /* ---------- Utilidades ---------- */
 const $=id=>document.getElementById(id);
