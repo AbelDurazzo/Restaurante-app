@@ -149,6 +149,11 @@ var SB_SESSION=null,SB_CH=null;
 const PROD_FIELDS=['id','site','fecha','rec','usados','us','esp','salidas','estado','rend','det','bajo','motivo','difs','cap'];
 function prodToRow(p){const o={};PROD_FIELDS.forEach(k=>{o[k]=p[k]!==undefined?p[k]:null});o.fechafin=p.fechaFin||null;return o}
 function rowToProd(r){const p={};PROD_FIELDS.forEach(k=>{p[k]=r[k]});if(r.fechafin)p.fechaFin=r.fechafin;return p}
+async function sbBoot(){
+ if(!sb)return;
+ try{const {data}=await sb.auth.getSession();
+  if(data&&data.session){SB_SESSION=data.session;await sbSyncProds();await sbSyncCat();if(S.role)render()}}catch(e){}
+}
 async function sbLogin(){
  if(!sb){SBU.err='No se pudo conectar a internet. Intenta de nuevo.';render();return}
  if(!SBU.email||!SBU.pass){SBU.err='Pon tu correo y tu contraseña';render();return}
@@ -1770,5 +1775,6 @@ function acord(){const cfg=ACC[S.view];if(!cfg||location.hash==='#sinacc')return
 function render(){SITE=S.role==='alm'?'rest':'com';document.body.dataset.area=(S.role&&AREA[S.view])||'';document.body.classList.toggle('big-on',!!S.big);save();renderNav();if(!S.role){vLogin();return}(VIEWS[S.view]||VIEWS[ROOT[S.role]])();acord();if(LV)leavePrompt()}
 ensureCostco();ensureReporte();ensureReporte2();ensureReporte3();ensureReporte4();ensureProd();ensureProd2();ensureRib();ensureNombres();ensureDedup();ensureRest();ensureUnif();ensureNoPorc();
 render();
+sbBoot();
 </script>
 </body></html>
