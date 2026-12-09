@@ -152,7 +152,7 @@ function rowToProd(r){const p={};PROD_FIELDS.forEach(k=>{p[k]=r[k]});if(r.fechaf
 async function sbBoot(){
  if(!sb)return;
  try{const {data}=await sb.auth.getSession();
-  if(data&&data.session){SB_SESSION=data.session;await sbSyncProds();await sbSyncCat();if(S.role)render()}}catch(e){}
+  if(data&&data.session){SB_SESSION=data.session;await sbSyncProds();await sbSyncCat();await regSyncAll();if(S.role)render()}}catch(e){}
 }
 async function sbLogin(){
  if(!sb){SBU.err='No se pudo conectar a internet. Intenta de nuevo.';render();return}
@@ -167,6 +167,7 @@ async function sbLogin(){
  SB_SESSION=data.session;SBU.busy=false;SBU.email='';SBU.pass='';
  await sbSyncProds();
  await sbSyncCat();
+ await regSyncAll();
  login(prof.rol);
 }
 async function sbLogout(){if(sb&&SB_SESSION){try{await sb.auth.signOut()}catch(e){}}SB_SESSION=null;logout()}
@@ -200,6 +201,46 @@ async function sbUpsertCat(cat){
  if(!sb||!SB_SESSION)return;
  const js=JSON.stringify(cat);if(js===SB_CAT_LAST)return;SB_CAT_LAST=js;
  try{await sb.from('catalogo').upsert({id:'main',ins:cat.ins,prov:cat.prov,rec:cat.rec,updated_at:new Date().toISOString()})}catch(e){}}
+/* ---------- Sincronización genérica: bitácoras, envíos, pedidos, lista de compras, mermas, inventarios, ventas ---------- */
+const REG_LISTS={bit:'bits',env:'envs',ped:'peds',lc:'lc',merma:'mermas',inv:'invs',venta:'ventas'};
+var REG_LAST={},REG_CH=null;
+async function regSyncAll(){
+ if(!sb)return;
+ for(const tipo in REG_LISTS){
+  const listKey=REG_LISTS[tipo];
+  try{const {data,error}=await sb.from('registros').select('id,data').eq('tipo',tipo);
+   if(!error&&data){
+    const byId={};data.forEach(r=>{byId[r.id]=r.data;REG_LAST[tipo+'|'+r.id]=JSON.stringify(r.data)});
+    const merged=data.map(r=>r.data);
+    (S[listKey]||[]).forEach(o=>{if(o&&o.id&&!byId[o.id])merged.push(o)});
+    S[listKey]=merged;
+   }}catch(e){}
+ }
+ save();
+ if(!REG_CH){REG_CH=sb.channel('registros-changes').on('postgres_changes',{event:'*',schema:'public',table:'registros'},regApply).subscribe()}
+}
+function regApply(payload){
+ const row=payload.new||payload.old;if(!row)return;
+ const tipo=row.tipo,listKey=REG_LISTS[tipo];if(!listKey)return;
+ S[listKey]=S[listKey]||[];
+ if(payload.eventType==='DELETE'){const id=payload.old&&payload.old.id;if(id){delete REG_LAST[tipo+'|'+id];S[listKey]=S[listKey].filter(x=>x.id!==id)}}
+ else{const id=payload.new.id,obj=payload.new.data,js=JSON.stringify(obj),k=tipo+'|'+id;
+  if(REG_LAST[k]===js)return;REG_LAST[k]=js;
+  const i=S[listKey].findIndex(x=>x.id===id);if(i>=0)S[listKey][i]=obj;else S[listKey].push(obj)}
+ save();if(S.role)render()}
+function regScanAndPush(){
+ if(!sb||!SB_SESSION)return;
+ Object.keys(REG_LISTS).forEach(tipo=>{
+  const arr=S[REG_LISTS[tipo]]||[];
+  arr.forEach(obj=>{
+   if(!obj||!obj.id)return;
+   const k=tipo+'|'+obj.id,js=JSON.stringify(obj);
+   if(REG_LAST[k]===js)return;
+   REG_LAST[k]=js;
+   sb.from('registros').upsert({tipo,id:obj.id,data:obj,updated_at:new Date().toISOString()}).catch(()=>{});
+  });
+ });
+}
 
 'use strict';
 /* ---------- Catálogo de ejemplo (en la app real viene de Soft Restaurant) ---------- */
@@ -290,7 +331,7 @@ if(!S)S=seed();
 mig();
 if(S.catalogo)applyCat(S.catalogo);
 function mig(){S.sug=S.sug||[];S.bits=S.bits||[];S.lc=S.lc||[];lcFolioFix();S.peds=S.peds||[];S.mermas=S.mermas||[];S.invs=S.invs||[];S.ventas=S.ventas||[];if(!S.lotsR){S.lotsR=(S.stockRest||[]).map(x=>({cod:'R'+x.cod,tipo:'term',ref:x.ref,q0:x.qty,q:x.qty,fecha:x.fecha,vence:x.vence,prov:''}));S.stockRest=[]}}
-function save(){try{localStorage.setItem('comisariato_proto_v7',JSON.stringify(S))}catch(e){}}
+function save(){try{localStorage.setItem('comisariato_proto_v7',JSON.stringify(S))}catch(e){}if(typeof regScanAndPush==='function')regScanAndPush()}
 function resetDemo(){RDC=false;try{localStorage.removeItem('comisariato_proto_v7')}catch(e){}closeKp();applyCat(DEF);S=seed();mig();ensureCostco();ensureReporte();ensureReporte2();ensureReporte3();ensureReporte4();ensureProd();ensureProd2();ensureRib();ensureNombres();ensureDedup();ensureRest();ensureUnif();ensureNoPorc();render();toast('Datos de prueba restaurados')}
 
 /* ---------- Existencias ---------- */
