@@ -813,15 +813,16 @@ function vRecOk(){hdr('Recepción guardada','',false);const e=S.envs.find(x=>x.i
 const pedTitle=p=>'Pedido '+(parseInt(String(p.folio).split('-')[2],10)||1)+' del '+fd(p.fecha);
 const pedEnvs=p=>S.envs.filter(e=>e.ped===p.id);
 /* por cada producto: lo pedido, lo ya enviado y lo que se debe todavía */
-function pedLn(p){const E=pedEnvs(p);return p.lineas.map(l=>{const env=rnd(E.reduce((s,e)=>s+e.lineas.filter(x=>x.ref===l.ref).reduce((t,x)=>t+x.qty,0),0));return{ref:l.ref,qty:l.qty,env,debe:Math.max(0,rnd(l.qty-env))}})}
-const pedFalta=p=>pedLn(p).some(l=>l.debe>0.0001);
+function pedLn(p){const E=pedEnvs(p);return p.lineas.map(l=>{const env=rnd(E.reduce((s,e)=>s+e.lineas.filter(x=>x.ref===l.ref).reduce((t,x)=>t+x.qty,0),0)),can=!!(p.cancelL&&p.cancelL[l.ref]);return{ref:l.ref,qty:l.qty,env,debe:Math.max(0,rnd(l.qty-env)),can}})}
+const pedFalta=p=>pedLn(p).some(l=>l.debe>0.0001&&!l.can);
+function pedCancelLinea(id,ref){const p=S.peds.find(x=>x.id===id);if(!p)return;p.cancelL=p.cancelL||{};p.cancelL[ref]=!p.cancelL[ref];render();toast(p.cancelL[ref]?'Marcado como ya no necesitado':'Deshecho')}
 const pedAbierto=p=>!p.cancel&&(!pedEnvs(p).length||pedFalta(p));
 const pedAtr=p=>pedAbierto(p)&&!!(p.atr||pedEnvs(p).length);
 const pedPend=()=>S.peds.filter(pedAbierto);
 function pedPill(p){if(p.cancel)return '<span class="pill p-bad">Cancelado</span>';const E=pedEnvs(p);if(!E.length&&p.atr&&S.role!=='alm')return '<span class="pill p-bad">Atrasado</span>';if(!E.length)return '<span class="pill p-amb">'+(S.role==='com'?'Por surtir':'Pendiente')+'</span>';if(pedFalta(p))return '<span class="pill p-bad">Falta entregar</span>';const e=E[E.length-1];return pillEnv(e)}
 function pedRefs(){const seen={};return OUTS.filter(o=>{const r=REC.find(x=>x.id===o.rec);if(!r||r.rest||seen[o.id])return false;return seen[o.id]=true})}
 function vPeds(){hdr('Pedidos','',true);const cm=S.role==='com',com=S.role!=='alm',L=S.peds.slice().reverse(),P=L.filter(pedAbierto),R=L.filter(p=>!pedAbierto(p));
- const row=p=>{const n=p.lineas.length,f=pedAbierto(p)&&pedEnvs(p).length;let dis='';if(cm&&pedAbierto(p)){const k=pedLn(p).filter(l=>l.debe>0.0001&&avail('term',l.ref)<l.debe-0.0001).length;dis=k?`<span style="display:block;color:var(--red)">Te falta stock en ${k} ${k===1?'producto':'productos'}</span>`:'<span style="display:block;color:var(--green,#1a7f4b)">Tienes todo para surtirlo</span>'}return `<button class="row ${pedAtr(p)?'warnrow':''}" onclick="S.pedId='${p.id}';S.pedBuy=false;go('pedd')"><div class="t"><b>${pedTitle(p)}</b><span>Folio ${p.folio} · ${n} ${n===1?'producto':'productos'}${com&&pedAtr(p)&&p.re?' · <b style="color:var(--red)">lo volvieron a pedir</b>':''}</span>${dis}</div>${pedPill(p)}<span class="chv" aria-hidden="true">›</span></button>`};
+ const row=p=>{const n=p.lineas.length,f=pedAbierto(p)&&pedEnvs(p).length;let dis='';if(cm&&pedAbierto(p)){const k=pedLn(p).filter(l=>l.debe>0.0001&&!l.can&&avail('term',l.ref)<l.debe-0.0001).length;dis=k?`<span style="display:block;color:var(--red)">Te falta stock en ${k} ${k===1?'producto':'productos'}</span>`:'<span style="display:block;color:var(--green,#1a7f4b)">Tienes todo para surtirlo</span>'}return `<button class="row ${pedAtr(p)?'warnrow':''}" onclick="S.pedId='${p.id}';S.pedBuy=false;go('pedd')"><div class="t"><b>${pedTitle(p)}</b><span>Folio ${p.folio} · ${n} ${n===1?'producto':'productos'}${com&&pedAtr(p)&&p.re?' · <b style="color:var(--red)">lo volvieron a pedir</b>':''}</span>${dis}</div>${pedPill(p)}<span class="chv" aria-hidden="true">›</span></button>`};
  $('mn').innerHTML=(S.role==='alm'?btn('Nuevo pedido',"S.dPed={sel:{}};go('pednew')"):'')+
   (P.filter(p=>!com||!pedAtr(p)).length?`<p class="s">${com?'Por surtir':'Pendientes'}</p>`+P.filter(p=>!com||!pedAtr(p)).map(row).join(''):(com&&!P.length?'<div class="card"><b>No hay pedidos por surtir</b></div>':''))+(com&&P.some(pedAtr)?`<p class="s" style="color:var(--red)">Atrasados</p>`+P.filter(pedAtr).map(row).join(''):'')+
   (R.length?past('peds','Anteriores',cnt(R.length,'pedido','pedidos'),R.slice(0,10).map(row).join('')):'')+
@@ -858,7 +859,7 @@ function vPedOk(){hdr('Pedido enviado','',false);const p=S.peds.find(x=>x.id===S
  $('mn').innerHTML=`<div class="res ok"><h3>${pedTitle(p)}</h3><p>Folio ${p.folio}. El comisariato ya lo ve.</p></div><div class="card">${p.lineas.map(l=>`<div class="ln"><span>${esc(cat(l.ref).n)}</span><b>${fq(l.ref,l.qty)}</b></div>`).join('')}</div>${btn('Ir al inicio',"tab('a-home')")}`}
 /* insumos que faltan para fabricar lo que no alcanza a surtirse con el stock */
 function pedCompra(p){const need={},prod=[];
- pedLn(p).forEach(l=>{const falta=rnd(l.debe-avail('term',l.ref));if(!(falta>0.0001))return;const o=outById(l.ref),r=o&&REC.find(x=>x.id===o.rec);if(!r||!(o.qty>0))return;const f=falta/o.qty;prod.push({ref:l.ref,falta,r});
+ pedLn(p).forEach(l=>{if(l.can)return;const falta=rnd(l.debe-avail('term',l.ref));if(!(falta>0.0001))return;const o=outById(l.ref),r=o&&REC.find(x=>x.id===o.rec);if(!r||!(o.qty>0))return;const f=falta/o.qty;prod.push({ref:l.ref,falta,r});
   invIds(r).forEach(id=>{need[id]=(need[id]||0)+(r.q[id]||0)*f})});
  const L=Object.keys(need).map(id=>{const c=cat(id),tengo=avail(kindOf(id),id),nec=rnd(need[id]);return{id,nec,tengo,compra:Math.max(0,rnd(nec-tengo)),ins:!!insById(id)}});
  return{prod,L}}
@@ -868,7 +869,7 @@ function vPedD(){const p=S.peds.find(x=>x.id===S.pedId);if(!p){back();return}hdr
   if(c.prod.length)buy=`<details class="cf" style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(128,128,128,.3)" ${S.pedBuy?'open':''} ontoggle="S.pedBuy=this.open"><summary><span class="t"><b>Qué debes comprar</b><span class="hint">${comprar.length?comprar.length+(comprar.length===1?' insumo':' insumos')+' · toca para ver':'Con tu stock alcanza'}</span></span></summary>
 ${c.L.map(x=>`<div class="ln"><span><b>${esc(cat(x.id).n)}</b><br><span class="hint">Necesitas ${fmt(x.nec,cat(x.id).u)} · tienes ${fmt(x.tengo,cat(x.id).u)}</span></span>${x.compra>0?`<b style="color:var(--red)">Comprar ${fmt(x.compra,cat(x.id).u)}</b>`:'<span class="pill p-ok">Alcanza</span>'}</div>`).join('')}</details>`}
  $('mn').innerHTML=`${reDe?`<div class="res bad"><h3>Lo volvieron a pedir</h3></div>`:''}<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>${fd(p.fecha)} ${fh(p.fecha)}</span>${pedPill(p)}</div>
-${LN.map(l=>{const av=avail('term',l.ref),corto=com&&abierto&&av<l.debe-0.0001;return `<div class="ln"><span>${esc(cat(l.ref).n)}${(p.lineas.find(x=>x.ref===l.ref)||{}).ad?'<br><span class="hint">Adicional a lo pendiente</span>':''}${com&&abierto?`<br><span class="hint" ${corto?'style="color:var(--red)"':''}>Tienes ${fq(l.ref,av)}${corto?' · faltan '+fq(l.ref,rnd(l.debe-av)):''}</span>`:''}</span><b>Pidió ${fq(l.ref,l.qty)}${E.length?`<br>Enviado ${fq(l.ref,l.env)}`:''}${l.debe>0.0001&&E.length?`<br><span style="color:var(--red)">Falta entregar ${fq(l.ref,l.debe)}</span>`:''}</b></div>${com&&abierto&&l.debe>0.0001?ckRow(p,l):''}`}).join('')}${buy}</div>`+
+${LN.map(l=>{const av=avail('term',l.ref),corto=com&&abierto&&av<l.debe-0.0001;return `<div class="ln"><span>${esc(cat(l.ref).n)}${(p.lineas.find(x=>x.ref===l.ref)||{}).ad?'<br><span class="hint">Adicional a lo pendiente</span>':''}${com&&abierto&&!l.can?`<br><span class="hint" ${corto?'style="color:var(--red)"':''}>Tienes ${fq(l.ref,av)}${corto?' · faltan '+fq(l.ref,rnd(l.debe-av)):''}</span>`:''}${l.can?'<br><span class="hint" style="color:var(--mut)">Ya no se necesita</span>':''}</span><b>Pidió ${fq(l.ref,l.qty)}${E.length?`<br>Enviado ${fq(l.ref,l.env)}`:''}${l.debe>0.0001&&E.length&&!l.can?`<br><span style="color:var(--red)">Falta entregar ${fq(l.ref,l.debe)}</span>`:''}</b></div>${com&&abierto&&l.debe>0.0001&&!l.can?ckRow(p,l):''}${!com&&abierto&&l.debe>0.0001?`<button class="link" style="padding:4px 0" onclick="pedCancelLinea('${p.id}','${l.ref}')">${l.can?'Deshacer: sí lo necesito':'Ya no lo necesito'}</button>`:''}`}).join('')}${buy}</div>`+
  (com&&abierto?btn(E.length?'Armar envío con lo que falta':'Armar envío con este pedido',"armaEnv('"+p.id+"')"):'')+
  E.slice().reverse().map(e=>`<button class="row" onclick="openEnv('${e.id}')"><div class="t"><b>${envTitle(e)}</b><span>Folio ${e.folio}</span></div>${pillEnv(e)}</button>`).join('')+
  (!com&&!E.length&&!p.cancel?btn('Cancelar pedido',"cancelPed('"+p.id+"')",'alt'):'')}
@@ -880,7 +881,7 @@ function ckSet(id,ref,m){const p=S.peds.find(x=>x.id===id);if(!p)return;p.chk=p.
  if(m==='ok'){if(av<l.debe-0.0001){toast('No alcanza completo: marca Parcial o Sin existencia');return}p.chk[ref]={m:'ok',q:l.debe};render();return}
  if(max<=0){toast('No tienes existencia');p.chk[ref]={m:'no',q:0};render();return}
  const c=cat(ref);askNum({title:'Cuánto '+c.n+' surtes',u:c.u,val:(p.chk[ref]||{}).q,max,cb:v=>{p.chk[ref]=v>0?{m:'par',q:v}:{m:'no',q:0};render()}})}
-function armaEnv(id){const p=S.peds.find(x=>x.id===id);if(!p)return;const sel={};pedLn(p).forEach(l=>{const k=(p.chk||{})[l.ref];const q=k?Math.min(k.q,l.debe,avail('term',l.ref)):Math.min(l.debe,avail('term',l.ref));if(q>0)sel[l.ref]=q});S.dEnv={sel,ped:id};S.hist.push(S.view);S.view='envrev';render();window.scrollTo(0,0)}
+function armaEnv(id){const p=S.peds.find(x=>x.id===id);if(!p)return;const sel={};pedLn(p).forEach(l=>{if(l.can)return;const k=(p.chk||{})[l.ref];const q=k?Math.min(k.q,l.debe,avail('term',l.ref)):Math.min(l.debe,avail('term',l.ref));if(q>0)sel[l.ref]=q});S.dEnv={sel,ped:id};S.hist.push(S.view);S.view='envrev';render();window.scrollTo(0,0)}
 function vEnvRev(){const d=S.dEnv,p=d&&S.peds.find(x=>x.id===d.ped);if(!p){back();return}hdr('Revisa el envío','',false);
  const L=pedLn(p).filter(l=>l.debe>0.0001),n=Object.keys(d.sel).filter(r=>d.sel[r]>0).length;
  const row=l=>{const q=d.sel[l.ref]||0,f=rnd(l.debe-q),c=cat(l.ref);let st;
@@ -1918,3 +1919,4 @@ ensureCostco();ensureReporte();ensureReporte2();ensureReporte3();ensureReporte4(
 render();
 sbBoot();
 </script>
+</body></html>
