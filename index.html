@@ -237,7 +237,7 @@ function regScanAndPush(){
    const k=tipo+'|'+obj.id,js=JSON.stringify(obj);
    if(REG_LAST[k]===js)return;
    REG_LAST[k]=js;
-   sb.from('registros').upsert({tipo,id:obj.id,data:obj,updated_at:new Date().toISOString()}).catch(()=>{});
+   (async()=>{try{await sb.from('registros').upsert({tipo,id:obj.id,data:obj,updated_at:new Date().toISOString()})}catch(e){}})();
   });
  });
 }
