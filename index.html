@@ -167,7 +167,11 @@ async function sbLogin(){
  catch(e){SBU.busy=false;SBU.err='Error de red: '+e.message;render();return}
  if(error){SBU.busy=false;SBU.err='('+(error.status||'?')+') '+error.message;render();return}
  let {data:prof,error:perr}=await sb.from('profiles').select('rol,gid').eq('id',data.user.id).maybeSingle();
- if(!prof){try{await sb.from('profiles').insert({id:data.user.id,nombre:SBU.nombre||null,rol:null})}catch(e){}prof={rol:null,gid:null}}
+ if(!prof){
+  const meta=(data.user&&data.user.user_metadata)||{};
+  try{await sb.from('profiles').insert({id:data.user.id,nombre:meta.nombre||SBU.nombre||null,correo:data.user.email||SBU.email||null,rol:null})}catch(e){}
+  prof={rol:null,gid:null};
+ }
  if(!prof.rol){
   SBU.busy=false;SBU.email='';SBU.pass='';
   SBU.err='Tu cuenta todavía no tiene acceso asignado. Pídele al dueño que te lo active en la app, en Usuarios.';
@@ -188,22 +192,25 @@ async function sbSignup(){
  if(!SBU.nombre||!SBU.email||!SBU.pass){SBU.err='Pon tu nombre, tu correo y una contraseña';render();return}
  if(SBU.pass.length<6){SBU.err='La contraseña debe tener al menos 6 letras o números';render();return}
  SBU.busy=true;SBU.err='';SBU.msg='';render();
- let data,error;
- try{({data,error}=await sb.auth.signUp({email:SBU.email,password:SBU.pass}))}
+ let data,error,nombre=SBU.nombre,email=SBU.email;
+ try{({data,error}=await sb.auth.signUp({email:SBU.email,password:SBU.pass,options:{data:{nombre:SBU.nombre}}}))}
  catch(e){SBU.busy=false;SBU.err='Error de red: '+e.message;render();return}
  if(error){SBU.busy=false;SBU.err='('+(error.status||'?')+') '+error.message;render();return}
+ let needsConfirm=!(data&&data.session);
  if(data&&data.session){
-  try{await sb.from('profiles').insert({id:data.user.id,nombre:SBU.nombre,rol:null})}catch(e){}
+  try{await sb.from('profiles').insert({id:data.user.id,nombre:nombre,correo:email,rol:null})}catch(e){}
   try{await sb.auth.signOut()}catch(e){}
  }
  SBU.busy=false;SBU.pass='';SBU.mode='login';
- SBU.msg='Listo, '+SBU.nombre+'. Tu cuenta quedó creada. Pídele al dueño que te active el acceso en la app (sección Usuarios); después entra aquí con tu correo y tu contraseña.';
+ SBU.msg=needsConfirm
+  ?'Listo, '+nombre+'. Te mandamos un correo a '+email+' para confirmar tu cuenta — ábrelo y da clic en el enlace. Después entra aquí con tu correo y contraseña, y pídele al dueño que te active el acceso (sección Usuarios).'
+  :'Listo, '+nombre+'. Tu cuenta quedó creada. Pídele al dueño que te active el acceso en la app (sección Usuarios); después entra aquí con tu correo y tu contraseña.';
  render();
 }
 async function sbLoadUsers(){
  if(!sb||!SB_SESSION)return;
  SB_USERS_BUSY=true;render();
- try{const {data,error}=await sb.from('profiles').select('id,nombre,rol,gid').order('nombre',{ascending:true});
+ try{const {data,error}=await sb.from('profiles').select('id,nombre,correo,rol,gid').order('nombre',{ascending:true});
   if(!error)SB_USERS=data||[]}catch(e){}
  SB_USERS_BUSY=false;render();
 }
@@ -1652,7 +1659,7 @@ ${btn('Actualizar lista','sbLoadUsers()','alt')}`}
 function uRow(u,pend){
  return `<div class="card">
 <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>${esc(u.nombre||'(sin nombre)')}</b>${pend?'<span class="chip" style="background:var(--ambbg);color:var(--amb);border-color:var(--amb)">Pendiente</span>':''}</div>
-<div class="hint mono">${esc(u.id)}</div>
+<div class="hint">${esc(u.correo||u.id)}</div>
 <p class="s">Rol</p>
 <select onchange="uRoleChange('${u.id}',this.value)">
 <option value="">Sin acceso</option>
