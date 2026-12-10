@@ -147,8 +147,9 @@ nav b{position:absolute;top:2px;left:calc(50% + 6px);background:var(--red);color
 const SB_URL='https://lcgctoxsonjjoigdmggt.supabase.co';
 const SB_KEY='sb_publishable_L9D4ZbHbfS54cNQI1rkBEw_aEkG92He';
 const sb=(window.supabase&&window.supabase.createClient)?window.supabase.createClient(SB_URL,SB_KEY):null;
-var SBU={busy:false,err:'',email:'',pass:''};
+var SBU={busy:false,err:'',msg:'',mode:'login',email:'',pass:'',nombre:''};
 var SB_SESSION=null,SB_CH=null;
+var SB_USERS=null,SB_USERS_BUSY=false;
 const PROD_FIELDS=['id','site','fecha','rec','usados','us','esp','salidas','estado','rend','det','bajo','motivo','difs','cap'];
 function prodToRow(p){const o={};PROD_FIELDS.forEach(k=>{o[k]=p[k]!==undefined?p[k]:null});o.fechafin=p.fechaFin||null;return o}
 function rowToProd(r){const p={};PROD_FIELDS.forEach(k=>{p[k]=r[k]});if(r.fechafin)p.fechaFin=r.fechafin;return p}
@@ -165,8 +166,14 @@ async function sbLogin(){
  try{({data,error}=await sb.auth.signInWithPassword({email:SBU.email,password:SBU.pass}))}
  catch(e){SBU.busy=false;SBU.err='Error de red: '+e.message;render();return}
  if(error){SBU.busy=false;SBU.err='('+(error.status||'?')+') '+error.message;render();return}
- const {data:prof,error:perr}=await sb.from('profiles').select('rol,gid').eq('id',data.user.id).single();
- if(perr||!prof){SBU.busy=false;SBU.err='Sin rol: '+(perr?perr.message:'no encontrado');render();return}
+ let {data:prof,error:perr}=await sb.from('profiles').select('rol,gid').eq('id',data.user.id).maybeSingle();
+ if(!prof){try{await sb.from('profiles').insert({id:data.user.id,nombre:SBU.nombre||null,rol:null})}catch(e){}prof={rol:null,gid:null}}
+ if(!prof.rol){
+  SBU.busy=false;SBU.email='';SBU.pass='';
+  SBU.err='Tu cuenta todavía no tiene acceso asignado. Pídele al dueño que te lo active en la app, en Usuarios.';
+  try{await sb.auth.signOut()}catch(e){}
+  render();return;
+ }
  SB_SESSION=data.session;SBU.busy=false;SBU.email='';SBU.pass='';
  await sbSyncProds();
  await sbSyncCat();
@@ -175,6 +182,35 @@ async function sbLogin(){
   if(prof.gid&&GER().find(g=>g.id===prof.gid)){S.gid=prof.gid;S.gt=null;login('ger')}
   else{LGP=true;render()}
  }else login(prof.rol);
+}
+async function sbSignup(){
+ if(!sb){SBU.err='No se pudo conectar a internet. Intenta de nuevo.';render();return}
+ if(!SBU.nombre||!SBU.email||!SBU.pass){SBU.err='Pon tu nombre, tu correo y una contraseña';render();return}
+ if(SBU.pass.length<6){SBU.err='La contraseña debe tener al menos 6 letras o números';render();return}
+ SBU.busy=true;SBU.err='';SBU.msg='';render();
+ let data,error;
+ try{({data,error}=await sb.auth.signUp({email:SBU.email,password:SBU.pass}))}
+ catch(e){SBU.busy=false;SBU.err='Error de red: '+e.message;render();return}
+ if(error){SBU.busy=false;SBU.err='('+(error.status||'?')+') '+error.message;render();return}
+ if(data&&data.session){
+  try{await sb.from('profiles').insert({id:data.user.id,nombre:SBU.nombre,rol:null})}catch(e){}
+  try{await sb.auth.signOut()}catch(e){}
+ }
+ SBU.busy=false;SBU.pass='';SBU.mode='login';
+ SBU.msg='Listo, '+SBU.nombre+'. Tu cuenta quedó creada. Pídele al dueño que te active el acceso en la app (sección Usuarios); después entra aquí con tu correo y tu contraseña.';
+ render();
+}
+async function sbLoadUsers(){
+ if(!sb||!SB_SESSION)return;
+ SB_USERS_BUSY=true;render();
+ try{const {data,error}=await sb.from('profiles').select('id,nombre,rol,gid').order('nombre',{ascending:true});
+  if(!error)SB_USERS=data||[]}catch(e){}
+ SB_USERS_BUSY=false;render();
+}
+async function sbSetRole(id,rol,gid){
+ if(!sb||!SB_SESSION)return;
+ try{await sb.from('profiles').update({rol:rol||null,gid:gid||null}).eq('id',id)}catch(e){}
+ await sbLoadUsers();
 }
 async function sbLogout(){if(sb&&SB_SESSION){try{await sb.auth.signOut()}catch(e){}}SB_SESSION=null;logout()}
 function salir(){if(SB_SESSION)sbLogout();else logout()}
@@ -418,7 +454,7 @@ function renderNav(){const n=$('nv');if(!S.role){n.hidden=true;return}n.hidden=f
  const nCp=lcPorComprar().length,nPd=lcPendAll().length;const T=S.role==='ger'?[['g-home','Bitácoras']]:S.role==='cmp'?[['c-home','Compras'+(nCp?`<b>${nCp}</b>`:'')],['c-pend','Pendientes'+(nPd?`<b>${nPd}</b>`:'')],['c-hist','Historial']]:S.role==='com'?[['home','Inicio'],['stock','Stock']]:S.role==='alm'?[['a-home','Recibir'+(por?`<b>${por}</b>`:'')],['a-stock','Stock']]:[['o-home','Resumen'],['o-dash','Gráficas'],['o-soft','Para Soft'+(pen?`<b>${pen}</b>`:'')],['o-ctl','Control'+(ctl?`<b>${ctl}</b>`:'')],['o-mas','Más']];
  const NI={'g-home':'lista','c-home':'lista','c-pend':'escudo','c-hist':'libro',home:'casa','a-home':'bandeja','o-home':'casa','o-dash':'grafica','o-soft':'lista','o-ctl':'escudo','o-cat':'libro',stock:'estante','a-stock':'estante','o-stock':'estante'};
  const cur=T.some(x=>x[0]===S.view)?S.view:S.tab,inMas=S.role==='own'&&!T.some(x=>x[0]===cur);
- n.innerHTML=T.map(t=>t[0]==='o-mas'?`<button class="${inMas||S.navMas?'on':''}" onclick="masT()" aria-label="Más" aria-expanded="${!!S.navMas}">${ico('mas')}Más</button>`:`<button class="${cur===t[0]?'on':''}" onclick="S.navMas=false;tab('${t[0]}')" aria-label="${t[1].replace(/<[^>]*>/g,'')}">${ico(NI[t[0]])}${t[1]}</button>`).join('')+(S.navMas&&S.role==='own'?`<div class="masbg" onclick="masT()"></div><div class="maspn">${[['libro','Catálogo',"tab('o-cat')"],['estante','Existencias',"tab('o-stock')"],['lista','Inventario del comisariato',"S.isite='com';go('inv')"],['lista','Inventario del restaurante',"S.isite='rest';go('inv')"],['grafica','Anotar ventas',"go('ventas')"],['lista','Bitácoras de gerentes',"go('o-bit')"]].map(m=>`<button onclick="masGo(&quot;${m[2].replace(/"/g,'&quot;')}&quot;)">${ico(m[0])}<span>${m[1]}</span></button>`).join('')}</div>`:'')}
+ n.innerHTML=T.map(t=>t[0]==='o-mas'?`<button class="${inMas||S.navMas?'on':''}" onclick="masT()" aria-label="Más" aria-expanded="${!!S.navMas}">${ico('mas')}Más</button>`:`<button class="${cur===t[0]?'on':''}" onclick="S.navMas=false;tab('${t[0]}')" aria-label="${t[1].replace(/<[^>]*>/g,'')}">${ico(NI[t[0]])}${t[1]}</button>`).join('')+(S.navMas&&S.role==='own'?`<div class="masbg" onclick="masT()"></div><div class="maspn">${[['libro','Catálogo',"tab('o-cat')"],['estante','Existencias',"tab('o-stock')"],['lista','Inventario del comisariato',"S.isite='com';go('inv')"],['lista','Inventario del restaurante',"S.isite='rest';go('inv')"],['grafica','Anotar ventas',"go('ventas')"],['lista','Bitácoras de gerentes',"go('o-bit')"],['escudo','Usuarios',"go('o-users')"]].map(m=>`<button onclick="masGo(&quot;${m[2].replace(/"/g,'&quot;')}&quot;)">${ico(m[0])}<span>${m[1]}</span></button>`).join('')}</div>`:'')}
 function masT(){S.navMas=!S.navMas;renderNav()}
 function masGo(c){S.navMas=false;(0,eval)(c);renderNav()}
 const btn=(t,fn,cls,dis,id)=>`<button ${id?`id="${id}"`:''} class="btn ${cls||''}" onclick="${fn}" ${dis?'disabled':''}>${t}</button>`;
@@ -448,13 +484,28 @@ function grp(e){return [...new Set(e.lineas.map(l=>l.ref))].map(ref=>{const ls=e
 
 /* ---------- Pantalla: acceso ---------- */
 function vLogin(){if(LGP){vGPick();return}hdr('Control de Comisariato','');
+ if(SBU.mode==='signup'){
+  $('mn').innerHTML=`<p class="s">Crear cuenta</p>
+<div class="card">
+<input type="text" placeholder="Tu nombre" value="${esc(SBU.nombre||'')}" oninput="SBU.nombre=this.value" aria-label="Nombre" autocomplete="name">
+<input type="email" placeholder="Correo" value="${esc(SBU.email||'')}" oninput="SBU.email=this.value" aria-label="Correo" autocomplete="username">
+<input type="password" placeholder="Contraseña (mínimo 6)" value="${esc(SBU.pass||'')}" oninput="SBU.pass=this.value" aria-label="Contraseña" autocomplete="new-password">
+${SBU.err?`<div class="res bad"><h3>${esc(SBU.err)}</h3></div>`:''}
+${btn(SBU.busy?'Creando…':'Crear cuenta','sbSignup()','',!!SBU.busy)}
+</div>
+<p class="hint">Después de crear tu cuenta, el dueño tiene que activarte el acceso desde la app para que puedas entrar.</p>
+<button class="link" onclick="SBU.mode='login';SBU.err='';render()">Ya tengo cuenta, quiero entrar</button>`;
+  return;
+ }
  $('mn').innerHTML=`<p class="s">Entra con tu cuenta</p>
 <div class="card">
 <input type="email" placeholder="Correo" value="${esc(SBU.email||'')}" oninput="SBU.email=this.value" aria-label="Correo" autocomplete="username">
 <input type="password" placeholder="Contraseña" value="${esc(SBU.pass||'')}" oninput="SBU.pass=this.value" aria-label="Contraseña" autocomplete="current-password">
+${SBU.msg?`<div class="res"><h3>${esc(SBU.msg)}</h3></div>`:''}
 ${SBU.err?`<div class="res bad"><h3>${esc(SBU.err)}</h3></div>`:''}
 ${btn(SBU.busy?'Entrando…':'Entrar','sbLogin()','',!!SBU.busy)}
 </div>
+<button class="link" onclick="SBU.mode='signup';SBU.err='';SBU.msg='';render()">Soy nuevo, quiero crear una cuenta</button>
 <p class="s">Modo de prueba (sin cuenta)</p>
 <p class="hint">Elige quién eres para probar el flujo sin conectarte a tu cuenta. Lo que captures aquí se guarda solo en este navegador.</p>
 <button class="row big" onclick="entrar('com')"><div class="t"><b>Encargado del comisariato</b><span>Entrada de insumos, producción y envíos</span></div></button>
@@ -1584,6 +1635,33 @@ function saveIns(){const d=IE;if(d.pe){d.err='Guarda o cancela la presentación 
 
 function ieProv(n){const p=PROV[n];IE.provs=IE.provs||[];const k=IE.provs.indexOf(p);if(k>=0)IE.provs.splice(k,1);else IE.provs.push(p);render()}
 
+/* ---------- Pantalla: dueño - usuarios ---------- */
+const ROLES_INFO={com:'Comisariato',alm:'Almacén del restaurante',cmp:'Compras',ger:'Gerente',own:'Dueño'};
+function vOUsers(){hdr('Usuarios','Quién tiene acceso a la app');
+ if(!SB_USERS&&!SB_USERS_BUSY)sbLoadUsers();
+ const todos=SB_USERS||[],pend=todos.filter(u=>!u.rol),act=todos.filter(u=>u.rol);
+ $('mn').innerHTML=`${!sb||!SB_SESSION?'<div class="res amb"><h3>Entra con tu cuenta</h3><p>Esta sección solo funciona cuando entraste con tu cuenta real del dueño, no en modo de prueba.</p></div>':''}
+<p class="s">Pendientes de aprobar</p>
+${SB_USERS_BUSY&&!SB_USERS?'<p class="hint">Cargando…</p>':''}
+${SB_USERS&&!pend.length?'<p class="hint">No hay cuentas nuevas esperando acceso.</p>':''}
+${pend.map(u=>uRow(u,true)).join('')}
+<p class="s">Con acceso</p>
+${SB_USERS&&!act.length?'<p class="hint">Todavía no hay cuentas con acceso.</p>':''}
+${act.map(u=>uRow(u,false)).join('')}
+${btn('Actualizar lista','sbLoadUsers()','alt')}`}
+function uRow(u,pend){
+ return `<div class="card">
+<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>${esc(u.nombre||'(sin nombre)')}</b>${pend?'<span class="chip" style="background:var(--ambbg);color:var(--amb);border-color:var(--amb)">Pendiente</span>':''}</div>
+<div class="hint mono">${esc(u.id)}</div>
+<p class="s">Rol</p>
+<select onchange="uRoleChange('${u.id}',this.value)">
+<option value="">Sin acceso</option>
+${Object.keys(ROLES_INFO).map(k=>`<option value="${k}" ${u.rol===k?'selected':''}>${esc(ROLES_INFO[k])}</option>`).join('')}
+</select>
+${u.rol==='ger'?`<p class="s">¿Cuál de los tres gerentes es?</p><select onchange="sbSetRole('${u.id}','ger',this.value)"><option value="">Elegir…</option>${GER0.map(g=>`<option value="${g.id}" ${u.gid===g.id?'selected':''}>${esc(g.n)}</option>`).join('')}</select>`:''}
+</div>`}
+function uRoleChange(id,rol){sbSetRole(id,rol||null,rol==='ger'?null:null)}
+
 /* ---------- Presentaciones ---------- */
 const presTxt=p=>p?(p.granel?p.n+' (a granel)':p.cant+' × '+p.n):'';
 function presQ(pr,c){if(!pr||pr.granel)return{};const exp=rnd(pr.cant*pr.cont);return{hint:presTxt(pr)+' = '+fmt(exp,c.u)+' esperados',quick:{l:'Pesó lo esperado ('+fmt(exp,c.u)+')',v:exp}}}
@@ -1810,7 +1888,7 @@ function bitPrClose(){const o=$('prv');if(o)o.remove()}
 function bitDown(ids){if(!ids.length)return;const L=(S.bits||[]).filter(x=>ids.includes(x.id)).sort((a,b)=>a.hora<b.hora?-1:1);dlFile('bitacoras-'+L[0].dia+(L.length>1?'-a-'+L[L.length-1].dia:'')+'.html',bitDoc(ids))}
 
 /* ---------- Render ---------- */
-const VIEWS={'c-hist':vCHist,lped:vLped,home:vHome,ent:vEnt,prod:vProd,okv:vOkv,envs:vEnvs,envnew:vEnvNew,envrev:vEnvRev,envok:vEnvOk,envd:vEnvD,stock:vStock,'a-home':vAHome,rec:vRec,recok:vRecOk,'a-stock':vAStock,'o-home':vOHome,'g-home':vGHome,bit:vBit,bitd:vBitD,bith:vBitH,'o-bit':vOBit,'o-sug':vSug,lcs:vLcs,lcp:vLcp,lcrev:vLcRev,'c-home':vCHome,'c-pend':vCPend,cpv:vCpv,provins:vProvIns,'o-soft':vOSoft,'o-ctl':vOCtl,'o-cat':vOCat,gv:vGv,pins:vPins,recedit:vRecEdit,inv:vInv,invnew:vInvNew,invd:vInvD,invok:vInvOk,ventas:vVentas,ventasnew:vVenNew,prelist:vPreList,preins:vPreIns,preedit:vPreEdit,insedit:vInsEdit,catlist:vCatList,catimp:vCatImp,comnew:vComNew,comrev:vComRev,merma:vMerma,recs:vRecs,rends:vRends,peds:vPeds,pedrev:vPedRev,pednew:vPedNew,pedok:vPedOk,pedd:vPedD,'o-stock':vOStock,'o-dash':vODash};
+const VIEWS={'c-hist':vCHist,lped:vLped,home:vHome,ent:vEnt,prod:vProd,okv:vOkv,envs:vEnvs,envnew:vEnvNew,envrev:vEnvRev,envok:vEnvOk,envd:vEnvD,stock:vStock,'a-home':vAHome,rec:vRec,recok:vRecOk,'a-stock':vAStock,'o-home':vOHome,'g-home':vGHome,bit:vBit,bitd:vBitD,bith:vBitH,'o-bit':vOBit,'o-sug':vSug,lcs:vLcs,lcp:vLcp,lcrev:vLcRev,'c-home':vCHome,'c-pend':vCPend,cpv:vCpv,provins:vProvIns,'o-soft':vOSoft,'o-ctl':vOCtl,'o-cat':vOCat,gv:vGv,pins:vPins,recedit:vRecEdit,inv:vInv,invnew:vInvNew,invd:vInvD,invok:vInvOk,ventas:vVentas,ventasnew:vVenNew,prelist:vPreList,preins:vPreIns,preedit:vPreEdit,insedit:vInsEdit,catlist:vCatList,catimp:vCatImp,comnew:vComNew,comrev:vComRev,merma:vMerma,recs:vRecs,rends:vRends,peds:vPeds,pedrev:vPedRev,pednew:vPedNew,pedok:vPedOk,pedd:vPedD,'o-stock':vOStock,'o-dash':vODash,'o-users':vOUsers};
 const AREA={'c-hist':'ent',lped:'ent',lcs:'ent',lcp:'ent',lcrev:'ent','c-home':'ent','c-pend':'ent',cpv:'ent',provins:'ent',ent:'ent',prelist:'ent',preins:'ent',preedit:'ent',insedit:'ent',catlist:'ent',comnew:'ent',comrev:'ent',prod:'prod',rends:'prod',recs:'env',recedit:'prod',catimp:'prod',okv:'prod',envs:'env',peds:'env',pednew:'env',pedrev:'env',pedok:'env',pedd:'env',envnew:'env',envrev:'env',envok:'env',envd:'env',rec:'env',recok:'env',stock:'stk','a-stock':'stk','o-stock':'stk',inv:'stk',invnew:'stk',invd:'stk',invok:'stk',merma:'mer','o-soft':'soft','o-ctl':'soft','o-dash':'soft',ventas:'ven',ventasnew:'ven'};
 const ACC={'o-soft':{h:'.sech',first:g=>!!g.h.querySelector('.p-amb')},'o-ctl':{h:'.sec'},'o-stock':{h:'.sec'}};
 function acord(){const cfg=ACC[S.view];if(!cfg||location.hash==='#sinacc')return;const m=$('mn');if(!m)return;const groups=[];let cur=null;
