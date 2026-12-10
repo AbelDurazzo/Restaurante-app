@@ -1371,7 +1371,7 @@ function secH(n,t,sub,c){return `<div class="sech"><div class="sh">${n?`<span cl
 function vOSoft(){hdr('Para Soft Restaurant','');const sc=S.showCap;
  const prods=PR().filter(p=>sc||!p.cap).slice().reverse(),envs=S.envs.filter(e=>e.estado!=='env'&&(sc||!e.cap)).slice().reverse();
  const pendProds=PR().filter(p=>!p.cap).length,pendEnvs=S.envs.filter(e=>e.estado!=='env'&&!e.cap).length,pendIV=S.invs.filter(i=>!i.cap&&i.lineas.some(l=>Math.abs(l.dif)>0.001)).length,pendMER=S.mermas.filter(m=>!m.cap).length;
- const T=prods.map(p=>{const r=REC.find(x=>x.id===p.rec),us={};p.usados.forEach(u=>{const l=allLots().find(x=>x.cod===u.cod);us[l.ref]=rnd((us[l.ref]||0)+u.qty)});
+ const T=prods.map(p=>{const r=REC.find(x=>x.id===p.rec),us={};p.usados.forEach(u=>{const l=allLots().find(x=>x.cod===u.cod);const ref=l?l.ref:u.cod;us[ref]=rnd((us[ref]||0)+u.qty)});
   return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(r.n)}</b><span class="mono">${r.soft}</span></div><div class="hint">${fd(p.fecha)} ${fh(p.fecha)}${p.site==='rest'?' · Restaurante':''}</div>
 ${Object.keys(us).map(id=>`<div class="ln"><span>Consume</span><b>${fmt(us[id],cat(id).u)} ${esc(cat(id).n)}<br><span class="mono">${cat(id).soft}</span></b></div>`).join('')}
 ${p.salidas.map(s=>`<div class="ln"><span>Obtiene</span><b>${fq(s.ref,s.qty)} ${esc(cat(s.ref).n)}<br><span class="mono">${cat(s.ref).soft}</span></b></div>`).join('')}
