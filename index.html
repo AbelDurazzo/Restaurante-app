@@ -168,7 +168,7 @@ async function sbLogin(){
  await sbSyncProds();
  await sbSyncCat();
  await regSyncAll();
- login(prof.rol);
+ if(prof.rol==='ger'){LGP=true;render()}else login(prof.rol);
 }
 async function sbLogout(){if(sb&&SB_SESSION){try{await sb.auth.signOut()}catch(e){}}SB_SESSION=null;logout()}
 function salir(){if(SB_SESSION)sbLogout();else logout()}
