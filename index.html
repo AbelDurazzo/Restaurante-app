@@ -219,6 +219,11 @@ async function sbSetRole(id,rol,gid){
  try{await sb.from('profiles').update({rol:rol||null,gid:gid||null}).eq('id',id)}catch(e){}
  await sbLoadUsers();
 }
+async function sbSetNombre(id,nombre){
+ if(!sb||!SB_SESSION)return;
+ try{await sb.from('profiles').update({nombre:nombre||''}).eq('id',id)}catch(e){}
+ await sbLoadUsers();
+}
 async function sbLogout(){if(sb&&SB_SESSION){try{await sb.auth.signOut()}catch(e){}}SB_SESSION=null;logout()}
 function salir(){if(SB_SESSION)sbLogout();else logout()}
 async function sbSyncProds(){
@@ -1658,8 +1663,10 @@ ${act.map(u=>uRow(u,false)).join('')}
 ${btn('Actualizar lista','sbLoadUsers()','alt')}`}
 function uRow(u,pend){
  return `<div class="card">
-<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>${esc(u.nombre||'(sin nombre)')}</b>${pend?'<span class="chip" style="background:var(--ambbg);color:var(--amb);border-color:var(--amb)">Pendiente</span>':''}</div>
+<div style="display:flex;justify-content:space-between;gap:8px;align-items:center">${pend?'<span class="chip" style="background:var(--ambbg);color:var(--amb);border-color:var(--amb)">Pendiente</span>':''}</div>
 <div class="hint">${esc(u.correo||u.id)}</div>
+<p class="s">Nombre</p>
+<input type="text" value="${esc(u.nombre||'')}" placeholder="(sin nombre)" onchange="sbSetNombre('${u.id}',this.value)">
 <p class="s">Rol</p>
 <select onchange="uRoleChange('${u.id}',this.value)">
 <option value="">Sin acceso</option>
