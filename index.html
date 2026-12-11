@@ -530,11 +530,7 @@ ${btn(SBU.busy?'Entrando…':'Entrar','sbLogin()','',!!SBU.busy)}
 <button class="row big" onclick="entrar('alm')"><div class="t"><b>Almacén del restaurante</b><span>Recibe los envíos y firma</span></div></button>
 <button class="row big" onclick="entrar('cmp')"><div class="t"><b>Compras</b><span>Lista de lo que hay que comprar</span></div></button>
 <button class="row big" onclick="gPick()"><div class="t"><b>Gerente</b><span>Bitácoras de turno y cierre</span></div></button>
-<button class="row big" onclick="entrar('own')"><div class="t"><b>Dueño</b><span>Alertas, rendimientos y formato para Soft Restaurant</span></div></button>
-<div class="res"><h3>Respaldo de tus datos</h3><p>Guarda un archivo con todo lo que has capturado. Si algo se pierde, lo restauras desde aquí.</p></div>
-${btn('Descargar respaldo','dlBk()')}
-<label class="btn alt" for="rf" style="display:block;box-sizing:border-box;text-align:center;line-height:26px;cursor:pointer;color:var(--ink)">Restaurar respaldo</label><input type="file" id="rf" accept=".json,application/json" style="display:none" onchange="restoreBk(this)">
-${RDC?`<div class="res bad"><h3>¿Borrar TODO lo que capturaste?</h3><p>Se pierden tus recetas, insumos y movimientos y vuelven los datos de ejemplo. Descarga un respaldo antes.</p></div>${btn('Sí, borrar todo','resetDemo()')}${btn('Cancelar','RDC=false;render()')}`:`<button class="link" onclick="RDC=true;render()">Volver a los datos de ejemplo</button>`}`}
+<button class="row big" onclick="entrar('own')"><div class="t"><b>Dueño</b><span>Alertas, rendimientos y formato para Soft Restaurant</span></div></button>`}
 var RDC=false;
 async function dlBk(){try{const d=new Date(),f=d.toISOString().slice(0,10);await dlFile('respaldo-comisariato-'+f+'.json',JSON.stringify({app:'comisariato',ver:7,fecha:d.toISOString(),S}))}catch(e){toast('No se pudo descargar')}}
 function restoreBk(inp){const f=inp.files&&inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const o=JSON.parse(String(r.result).replace(/^\uFEFF/,''));if(!o||o.app!=='comisariato'||!o.S||o.S.ver!==7)throw 0;S=o.S;S.role=null;S.view=null;S.hist=[];mig();if(S.catalogo)applyCat(S.catalogo);ensureCostco();ensureReporte();ensureReporte2();ensureReporte3();ensureReporte4();ensureProd();ensureProd2();ensureRib();ensureNombres();ensureDedup();ensureRest();ensureUnif();ensureNoPorc();save();RDC=false;render();toast('Respaldo restaurado')}catch(e){toast('Ese archivo no es un respaldo válido')}inp.value=''};r.readAsText(f)}
@@ -1651,7 +1647,12 @@ ${pend.map(u=>uRow(u,true)).join('')}
 <p class="s">Con acceso</p>
 ${SB_USERS&&!act.length?'<p class="hint">Todavía no hay cuentas con acceso.</p>':''}
 ${act.map(u=>uRow(u,false)).join('')}
-${btn('Actualizar lista','sbLoadUsers()','alt')}`}
+${btn('Actualizar lista','sbLoadUsers()','alt')}
+<p class="s">Respaldo de tus datos</p>
+<p class="hint">Guarda un archivo con todo lo que has capturado en este navegador. Si algo se pierde, lo restauras desde aquí.</p>
+${btn('Descargar respaldo','dlBk()')}
+<label class="btn alt" for="rf" style="display:block;box-sizing:border-box;text-align:center;line-height:26px;cursor:pointer;color:var(--ink)">Restaurar respaldo</label><input type="file" id="rf" accept=".json,application/json" style="display:none" onchange="restoreBk(this)">
+${RDC?`<div class="res bad"><h3>¿Borrar TODO lo que capturaste?</h3><p>Se pierden tus recetas, insumos y movimientos y vuelven los datos de ejemplo. Descarga un respaldo antes.</p></div>${btn('Sí, borrar todo','resetDemo()')}${btn('Cancelar','RDC=false;render()')}`:`<button class="link" onclick="RDC=true;render()">Volver a los datos de ejemplo</button>`}`}
 function uRow(u,pend){
  return `<div class="card">
 <div style="display:flex;justify-content:space-between;gap:8px;align-items:center">${pend?'<span class="chip" style="background:var(--ambbg);color:var(--amb);border-color:var(--amb)">Pendiente</span>':''}</div>
