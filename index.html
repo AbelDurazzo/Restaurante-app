@@ -259,7 +259,7 @@ async function sbUpsertCat(cat){
 const REG_LISTS={bit:'bits',env:'envs',ped:'peds',lc:'lc',merma:'mermas',inv:'invs',venta:'ventas',lot:'lots',lotr:'lotsR',compra:'compras'};
 const REG_IDF={lot:'cod',lotr:'cod'};
 const regId=(tipo,obj)=>obj[REG_IDF[tipo]||'id'];
-var REG_LAST={},REG_CH=null;
+var REG_LAST={},REG_CH=null,SB_VIS_LAST='';
 async function regSyncAll(){
  if(!sb)return;
  for(const tipo in REG_LISTS){
@@ -272,12 +272,16 @@ async function regSyncAll(){
     S[listKey]=merged;
    }}catch(e){}
  }
+ try{const {data}=await sb.from('registros').select('data').eq('tipo','vis').eq('id','main').maybeSingle();
+  if(data&&data.data){S.vis=Object.assign({},S.vis||{},data.data);SB_VIS_LAST=JSON.stringify(S.vis)}}catch(e){}
  save();
  if(!REG_CH){REG_CH=sb.channel('registros-changes').on('postgres_changes',{event:'*',schema:'public',table:'registros'},regApply).subscribe()}
 }
 function regApply(payload){
  const row=payload.new||payload.old;if(!row)return;
- const tipo=row.tipo,listKey=REG_LISTS[tipo];if(!listKey)return;
+ const tipo=row.tipo;
+ if(tipo==='vis'){if(payload.eventType!=='DELETE'&&payload.new){const obj=payload.new.data||{},js=JSON.stringify(obj);if(SB_VIS_LAST===js)return;SB_VIS_LAST=js;S.vis=obj;save();if(S.role)render()}return}
+ const listKey=REG_LISTS[tipo];if(!listKey)return;
  S[listKey]=S[listKey]||[];
  if(payload.eventType==='DELETE'){const id=payload.old&&payload.old.id;if(id){delete REG_LAST[tipo+'|'+id];S[listKey]=S[listKey].filter(x=>regId(tipo,x)!==id)}}
  else{const id=payload.new.id,obj=payload.new.data,js=JSON.stringify(obj),k=tipo+'|'+id;
@@ -296,6 +300,8 @@ function regScanAndPush(){
    (async()=>{try{await sb.from('registros').upsert({tipo,id:oid,data:obj,updated_at:new Date().toISOString()})}catch(e){}})();
   });
  });
+ const visJs=JSON.stringify(S.vis||{});
+ if(visJs!==SB_VIS_LAST){SB_VIS_LAST=visJs;(async()=>{try{await sb.from('registros').upsert({tipo:'vis',id:'main',data:S.vis||{},updated_at:new Date().toISOString()})}catch(e){}})()}
 }
 
 'use strict';
