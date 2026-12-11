@@ -531,28 +531,11 @@ ${btn(SBU.busy?'Entrando…':'Entrar','sbLogin()','',!!SBU.busy)}
 <button class="row big" onclick="entrar('cmp')"><div class="t"><b>Compras</b><span>Lista de lo que hay que comprar</span></div></button>
 <button class="row big" onclick="gPick()"><div class="t"><b>Gerente</b><span>Bitácoras de turno y cierre</span></div></button>
 <button class="row big" onclick="entrar('own')"><div class="t"><b>Dueño</b><span>Alertas, rendimientos y formato para Soft Restaurant</span></div></button>
-<div class="res"><h3>Nube: usar en otro celular</h3><p>Sube lo que tienes en este aparato y tráelo en otro. ${NB.msg?'<b>'+esc(NB.msg)+'</b>':'Así ves lo mismo en tu celular y en tu computadora.'}</p></div>
-${btn(NB.busy&&NB.busy==='up'?'Subiendo…':'Subir tus datos a la nube','nubeSubir()','',!!NB.busy)}
-${NB.ask?`<div class="res amb"><h3>¿Reemplazar lo de este aparato?</h3><p>Se cambia todo lo que hay aquí por lo que está en la nube.</p></div>${btn('Sí, traer de la nube','nubeBajar()')}${btn('Cancelar','NB.ask=false;render()')}`:btn(NB.busy==='down'?'Trayendo…':'Traer datos de la nube','NB.ask=true;render()','alt',!!NB.busy)}
 <div class="res"><h3>Respaldo de tus datos</h3><p>Guarda un archivo con todo lo que has capturado. Si algo se pierde, lo restauras desde aquí.</p></div>
 ${btn('Descargar respaldo','dlBk()')}
 <label class="btn alt" for="rf" style="display:block;box-sizing:border-box;text-align:center;line-height:26px;cursor:pointer;color:var(--ink)">Restaurar respaldo</label><input type="file" id="rf" accept=".json,application/json" style="display:none" onchange="restoreBk(this)">
 ${RDC?`<div class="res bad"><h3>¿Borrar TODO lo que capturaste?</h3><p>Se pierden tus recetas, insumos y movimientos y vuelven los datos de ejemplo. Descarga un respaldo antes.</p></div>${btn('Sí, borrar todo','resetDemo()')}${btn('Cancelar','RDC=false;render()')}`:`<button class="link" onclick="RDC=true;render()">Volver a los datos de ejemplo</button>`}`}
 var RDC=false;
-var NB={busy:'',ask:false,msg:''};
-const NCH=100000;
-async function nubeDb(){try{return window.claude?await claude.use('db'):null}catch(e){return null}}
-function nubeFin(m){NB.busy='';NB.ask=false;NB.msg=m;if(!S.role)render()}
-async function nubeSubir(){NB.busy='up';NB.msg='';render();const db=await nubeDb();if(!db){nubeFin('La nube no está disponible aquí. Abre el enlace con tu cuenta de Claude.');return}
- try{const o=JSON.parse(JSON.stringify(S));o.role=null;o.view=null;o.hist=[];const str=JSON.stringify(o),n=Math.ceil(str.length/NCH);
-  for(let i=0;i<n;i++)await db.doc('app/estado_'+i).set({i,d:str.slice(i*NCH,(i+1)*NCH)});
-  await db.doc('app/meta').set({n,t:Date.now(),len:str.length});nubeFin('Listo: se subieron tus datos ('+fd(new Date().toISOString())+' '+fh(new Date().toISOString())+')')}
- catch(e){nubeFin('No se pudo subir. Puede que no tengas permiso para guardar; pide al dueño que te comparta el enlace con permiso de edición.')}}
-async function nubeBajar(){NB.busy='down';NB.msg='';render();const db=await nubeDb();if(!db){nubeFin('La nube no está disponible aquí. Abre el enlace con tu cuenta de Claude.');return}
- try{const m=await db.doc('app/meta').get();if(!m.exists){nubeFin('Todavía no hay datos en la nube. Súbelos primero desde el aparato donde los tienes.');return}
-  const {n}=m.data();let str='';for(let i=0;i<n;i++){const c=await db.doc('app/estado_'+i).get();if(!c.exists)throw 0;str+=c.data().d}
-  const o=JSON.parse(str);if(!o||o.ver!==7)throw 0;S=o;S.role=null;S.view=null;S.hist=[];mig();if(S.catalogo)applyCat(S.catalogo);ensureCostco();ensureReporte();ensureReporte2();ensureReporte3();ensureReporte4();ensureProd();ensureProd2();ensureRib();ensureNombres();ensureDedup();ensureRest();ensureUnif();ensureNoPorc();save();RDC=false;nubeFin('Listo: ya tienes los datos de la nube');render()}
- catch(e){nubeFin('No se pudieron traer los datos de la nube.')}}
 async function dlBk(){try{const d=new Date(),f=d.toISOString().slice(0,10);await dlFile('respaldo-comisariato-'+f+'.json',JSON.stringify({app:'comisariato',ver:7,fecha:d.toISOString(),S}))}catch(e){toast('No se pudo descargar')}}
 function restoreBk(inp){const f=inp.files&&inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const o=JSON.parse(String(r.result).replace(/^\uFEFF/,''));if(!o||o.app!=='comisariato'||!o.S||o.S.ver!==7)throw 0;S=o.S;S.role=null;S.view=null;S.hist=[];mig();if(S.catalogo)applyCat(S.catalogo);ensureCostco();ensureReporte();ensureReporte2();ensureReporte3();ensureReporte4();ensureProd();ensureProd2();ensureRib();ensureNombres();ensureDedup();ensureRest();ensureUnif();ensureNoPorc();save();RDC=false;render();toast('Respaldo restaurado')}catch(e){toast('Ese archivo no es un respaldo válido')}inp.value=''};r.readAsText(f)}
 
