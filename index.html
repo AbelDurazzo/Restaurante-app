@@ -14,7 +14,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 #app{max-width:440px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-bottom:110px}
 header{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--bg);display:flex;align-items:center;gap:8px;padding:14px 0 10px}
 header .ht{flex:1;min-width:0}
-header h1{margin:0;font-size:21px;font-weight:800;letter-spacing:-.4px;text-wrap:balance}
+header h1{margin:0;font-size:21px;font-weight:800;letter-spacing:-.4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 header small{display:block;color:var(--mut);font-size:14.5px}
 .back{width:46px;height:46px;border-radius:14px;background:var(--tealbg);border:2px solid var(--teal);color:var(--teal);font-size:22px;font-weight:800;line-height:1;flex:none}
 .hd-mark{width:46px;height:46px;border-radius:14px;background:var(--teal);color:var(--onteal);flex:none;display:flex;align-items:center;justify-content:center}.hd-mark svg{width:24px;height:24px}
@@ -185,7 +185,7 @@ async function sbLogin(){
   try{await sb.auth.signOut()}catch(e){}
   render();return;
  }
- SB_SESSION=data.session;SBU.busy=false;SBU.email='';SBU.pass='';
+ SB_SESSION=data.session;SBU.busy=false;SBU.email='';SBU.pass='';S.realRole=prof.rol;
  await sbSyncProds();
  await sbSyncCat();
  await regSyncAll();
@@ -469,18 +469,24 @@ function go(v,replace){if(v!==S.view&&v!=='preedit'&&guard(()=>go(v,replace)))re
 function tab(t){if(guard(()=>tab(t)))return;S.tab=t;S.hist=[];S.view=t;render();window.scrollTo(0,0)}
 function back(){if(guard(()=>back()))return;S.view=S.hist.pop()||ROOT[S.role];render();window.scrollTo(0,0)}
 function login(r){LV=false;LEAVE=null;S.role=r;S.tab=ROOT[r];S.hist=[];S.view=ROOT[r];render()}
-function logout(){if(guard(()=>logout()))return;closeKp();S.role=null;S.view=null;S.hist=[];render()}
+function logout(){if(guard(()=>logout()))return;closeKp();S.role=null;S.realRole=null;S.view=null;S.hist=[];render()}
+const ROLELBL={com:'Com.',alm:'Almacén',cmp:'Compras',ger:'Gerente',own:'Dueño'};
+function askRoleSwitch(){closeKp();const el=document.createElement('div');el.id='kp';el.setAttribute('role','dialog');el.setAttribute('aria-label','Cambiar de vista');
+ const opts=[['com','Encargado del comisariato'],['alm','Almacén del restaurante'],['cmp','Compras']].concat(GER().map(g=>['g:'+g.id,'Gerente: '+g.n])).concat([['own','Dueño']]);
+ el.innerHTML=`<div class="kpbox"><div class="kpt">Entrar como...</div><div class="kph">Ves y usas la app como ese perfil. Puedes volver a Dueño cuando quieras.</div>${opts.map(o=>`<button class="kq ${(S.role===o[0]||(o[0].startsWith('g:')&&S.role==='ger'&&S.gid===o[0].slice(2)))?'sel':''}" data-k="${o[0]}">${esc(o[1])}</button>`).join('')}<div class="kpf"><button class="btn alt" data-k="x">Cancelar</button></div></div>`;
+ el.onclick=e=>{if(e.target===el){closeKp();return}const b=e.target.closest('button');if(!b)return;const k=b.dataset.k;closeKp();if(k==='x')return;if(k.startsWith('g:'))loginG(k.slice(2));else login(k)};
+ document.body.appendChild(el)}
 function togBig(){S.big=!S.big;render()}
 const TABV=['home','stock','a-home','a-stock','c-home','c-pend','c-hist','o-home','o-dash','o-soft','o-ctl','o-cat','o-stock'];
 var HD_MARK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5 12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1Z"/></svg>';
-function hdr(t,sub,bk){if(bk===undefined)bk=!!(S.role&&TABV.includes(S.hist[S.hist.length-1]));$('hd').innerHTML=(bk?'<button class="back" onclick="back()" aria-label="Volver">←</button>':'<span class="hd-mark">'+HD_MARK+'</span>')+`<div class="ht"><h1>${esc(t)}</h1>${sub?`<small>${esc(sub)}</small>`:''}</div>`+(S.role?'<button class="out aa" onclick="togBig()" aria-label="Letra grande">'+(S.big?'Letra −':'Letra +')+'</button><button class="out" onclick="salir()">Salir</button>':'')}
+function hdr(t,sub,bk){if(bk===undefined)bk=!!(S.role&&TABV.includes(S.hist[S.hist.length-1]));const suplantando=S.realRole==='own'&&S.role!=='own';$('hd').innerHTML=(bk?'<button class="back" onclick="back()" aria-label="Volver">←</button>':'<span class="hd-mark">'+HD_MARK+'</span>')+`<div class="ht"><h1>${esc(t)}</h1>${sub?`<small>${esc(sub)}</small>`:''}</div>`+(suplantando?'<button class="out aa" onclick="askRoleSwitch()" aria-label="Cambiar de vista">'+esc(ROLELBL[S.role]||'Vista')+'</button>':'')+(S.role?(suplantando?'':'<button class="out aa" onclick="togBig()" aria-label="Letra grande">'+(S.big?'A−':'A+')+'</button>')+'<button class="out" onclick="salir()">Salir</button>':'')}
 function pendCount(){return (S.mermas||[]).filter(m=>!m.cap).length+PR().filter(p=>!p.cap).length+S.envs.filter(e=>e.estado!=='env'&&!e.cap).length+(S.invs||[]).filter(i=>!i.cap&&i.lineas.some(l=>Math.abs(l.dif)>0.001)).length}
 function renderNav(){const n=$('nv');if(!S.role){n.hidden=true;return}n.hidden=false;
  const por=S.envs.filter(e=>e.estado==='env').length,pen=pendCount(),ctl=S.role==='own'?errPend()+rendPend()+compPend():0;
  const nCp=lcPorComprar().length,nPd=lcPendAll().length;const T=S.role==='ger'?[['g-home','Bitácoras']]:S.role==='cmp'?[['c-home','Compras'+(nCp?`<b>${nCp}</b>`:'')],['c-pend','Pendientes'+(nPd?`<b>${nPd}</b>`:'')],['c-hist','Historial']]:S.role==='com'?[['home','Inicio'],['stock','Stock']]:S.role==='alm'?[['a-home','Recibir'+(por?`<b>${por}</b>`:'')],['a-stock','Stock']]:[['o-home','Resumen'],['o-dash','Gráficas'],['o-soft','Para Soft'+(pen?`<b>${pen}</b>`:'')],['o-ctl','Control'+(ctl?`<b>${ctl}</b>`:'')],['o-mas','Más']];
  const NI={'g-home':'lista','c-home':'lista','c-pend':'escudo','c-hist':'libro',home:'casa','a-home':'bandeja','o-home':'casa','o-dash':'grafica','o-soft':'lista','o-ctl':'escudo','o-cat':'libro',stock:'estante','a-stock':'estante','o-stock':'estante'};
  const cur=T.some(x=>x[0]===S.view)?S.view:S.tab,inMas=S.role==='own'&&!T.some(x=>x[0]===cur);
- n.innerHTML=T.map(t=>t[0]==='o-mas'?`<button class="${inMas||S.navMas?'on':''}" onclick="masT()" aria-label="Más" aria-expanded="${!!S.navMas}">${ico('mas')}Más</button>`:`<button class="${cur===t[0]?'on':''}" onclick="S.navMas=false;tab('${t[0]}')" aria-label="${t[1].replace(/<[^>]*>/g,'')}">${ico(NI[t[0]])}${t[1]}</button>`).join('')+(S.navMas&&S.role==='own'?`<div class="masbg" onclick="masT()"></div><div class="maspn">${[['libro','Catálogo',"tab('o-cat')"],['estante','Existencias',"tab('o-stock')"],['lista','Inventario del comisariato',"S.isite='com';go('inv')"],['lista','Inventario del restaurante',"S.isite='rest';go('inv')"],['grafica','Anotar ventas',"go('ventas')"],['lista','Bitácoras de gerentes',"go('o-bit')"],['escudo','Usuarios',"go('o-users')"]].map(m=>`<button onclick="masGo(&quot;${m[2].replace(/"/g,'&quot;')}&quot;)">${ico(m[0])}<span>${m[1]}</span></button>`).join('')}</div>`:'')}
+ n.innerHTML=T.map(t=>t[0]==='o-mas'?`<button class="${inMas||S.navMas?'on':''}" onclick="masT()" aria-label="Más" aria-expanded="${!!S.navMas}">${ico('mas')}Más</button>`:`<button class="${cur===t[0]?'on':''}" onclick="S.navMas=false;tab('${t[0]}')" aria-label="${t[1].replace(/<[^>]*>/g,'')}">${ico(NI[t[0]])}${t[1]}</button>`).join('')+(S.navMas&&S.role==='own'?`<div class="masbg" onclick="masT()"></div><div class="maspn">${[['libro','Catálogo',"tab('o-cat')"],['estante','Existencias',"tab('o-stock')"],['lista','Inventario del comisariato',"S.isite='com';go('inv')"],['lista','Inventario del restaurante',"S.isite='rest';go('inv')"],['grafica','Anotar ventas',"go('ventas')"],['lista','Bitácoras de gerentes',"go('o-bit')"],['escudo','Usuarios',"go('o-users')"],['caja','Cambiar de vista',"askRoleSwitch()"]].map(m=>`<button onclick="masGo(&quot;${m[2].replace(/"/g,'&quot;')}&quot;)">${ico(m[0])}<span>${m[1]}</span></button>`).join('')}</div>`:'')}
 function masT(){S.navMas=!S.navMas;renderNav()}
 function masGo(c){S.navMas=false;(0,eval)(c);renderNav()}
 const btn=(t,fn,cls,dis,id)=>`<button ${id?`id="${id}"`:''} class="btn ${cls||''}" onclick="${fn}" ${dis?'disabled':''}>${t}</button>`;
