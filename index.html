@@ -473,9 +473,9 @@ function login(r){LV=false;LEAVE=null;S.role=r;S.tab=ROOT[r];S.hist=[];S.view=RO
 function logout(){if(guard(()=>logout()))return;closeKp();S.role=null;S.realRole=null;S.view=null;S.hist=[];render()}
 const ROLELBL={com:'Com.',alm:'Almacén',cmp:'Compras',ger:'Gerente',own:'Dueño'};
 function askRoleSwitch(){closeKp();const el=document.createElement('div');el.id='kp';el.setAttribute('role','dialog');el.setAttribute('aria-label','Cambiar de vista');
- const opts=[['com','Encargado del comisariato'],['alm','Almacén del restaurante'],['cmp','Compras']].concat(GER().map(g=>['g:'+g.id,'Gerente: '+g.n])).concat([['own','Dueño']]);
- el.innerHTML=`<div class="kpbox"><div class="kpt">Entrar como...</div><div class="kph">Ves y usas la app como ese perfil. Puedes volver a Dueño cuando quieras.</div>${opts.map(o=>`<button class="kq ${(S.role===o[0]||(o[0].startsWith('g:')&&S.role==='ger'&&S.gid===o[0].slice(2)))?'sel':''}" data-k="${o[0]}">${esc(o[1])}</button>`).join('')}<div class="kpf"><button class="btn alt" data-k="x">Cancelar</button></div></div>`;
- el.onclick=e=>{if(e.target===el){closeKp();return}const b=e.target.closest('button');if(!b)return;const k=b.dataset.k;closeKp();if(k==='x')return;if(k.startsWith('g:'))loginG(k.slice(2));else login(k)};
+ const opts=[['com','Encargado del comisariato'],['alm','Almacén del restaurante'],['cmp','Compras'],['ger','Gerente'],['own','Dueño']];
+ el.innerHTML=`<div class="kpbox"><div class="kpt">Entrar como...</div><div class="kph">Ves y usas la app como ese perfil. Puedes volver a Dueño cuando quieras.</div>${opts.map(o=>`<button class="kq ${S.role===o[0]?'sel':''}" data-k="${o[0]}">${esc(o[1])}</button>`).join('')}<div class="kpf"><button class="btn alt" data-k="x">Cancelar</button></div></div>`;
+ el.onclick=e=>{if(e.target===el){closeKp();return}const b=e.target.closest('button');if(!b)return;const k=b.dataset.k;closeKp();if(k==='x')return;if(k==='ger'){const g=GER()[0];if(g){S.gid=g.id;S.gt=null}login('ger')}else login(k)};
  document.body.appendChild(el)}
 function togBig(){S.big=!S.big;render()}
 const TABV=['home','stock','a-home','a-stock','c-home','c-pend','c-hist','o-home','o-dash','o-soft','o-ctl','o-cat','o-stock'];
